@@ -1,0 +1,14 @@
+# Rust
+/target
+
+#macos
+.DS_Store
+
+# Local data & env
+/data
+.env
+
+# Frontend
+web/node_modules
+web/.svelte-kit
+web/build

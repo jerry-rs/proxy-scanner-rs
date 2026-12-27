@@ -1,0 +1,15 @@
+.git
+.gitignore
+.DS_Store
+.env
+.env.*
+!.env.example
+
+target/
+data/
+
+web/node_modules/
+web/.svelte-kit/
+web/build/
+web/data/
+web/.vscode/

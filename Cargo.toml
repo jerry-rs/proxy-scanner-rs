@@ -1,0 +1,51 @@
+[package]
+name = "proxy-scanner-rs"
+version = "0.1.0"
+edition = "2024"
+description = "High-performance LAN Clash proxy scanner & multi-target speed tester built with Axum, Toasty (Turso), and SvelteKit 3"
+
+[[bin]]
+name = "pscan"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.6"
+axum = { version = "0.8", features = ["macros"] }
+clap = { version = "4", features = ["derive", "env"] }
+dashmap = "6"
+dotenvy = "0.15"
+futures = "0.3"
+ipnetwork = "0.21"
+jiff = { version = "1", features = ["serde"] }
+jiff-cron = "0.3"
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+mime_guess = "2"
+rand = "0.9"
+reqwest = { version = "0.13", features = ["socks", "stream"] }
+rust-embed = { version = "8", features = ["debug-embed"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+toasty = { version = "0.12", features = ["turso", "jiff", "migration"] }
+toasty-driver-turso = "0.12"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "net", "sync", "io-util"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+tower_governor = "0.8"
+tower-http = { version = "0.6", features = ["trace", "compression-br", "compression-gzip"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+url = "2"
+validator = { version = "0.20", features = ["derive"] }
+
+[build-dependencies]
+walkdir = "2"
+
+[dev-dependencies]
+http-body-util = "0.1"
+serde_json = "1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

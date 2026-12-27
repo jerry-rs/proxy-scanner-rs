@@ -1,0 +1,21 @@
+version = 1
+
+[[migrations]]
+id = 1
+name = "0000_init.sql"
+snapshot_name = "0000_snapshot.toml"
+
+[[migrations]]
+id = 2
+name = "0001_extract_schedule_runners.sql"
+snapshot_name = "0001_snapshot.toml"
+
+[[migrations]]
+id = 3
+name = "0002_proxy_urls_and_drop_probe_metrics.sql"
+snapshot_name = "0002_snapshot.toml"
+
+[[migrations]]
+id = 4
+name = "0003_add_proxy_url_description.sql"
+snapshot_name = "0003_snapshot.toml"
