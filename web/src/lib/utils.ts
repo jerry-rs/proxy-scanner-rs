@@ -51,3 +51,13 @@ export function formatDurationSecs(secs: number): string {
 	const mins = Math.floor((secs % 3600) / 60);
 	return mins === 0 ? `${hours} 小时` : `${hours} 小时 ${mins} 分`;
 }
+
+export function parsePositiveInt(value: string | number | null | undefined): number | null {
+	if (typeof value === "number") {
+		return Number.isSafeInteger(value) && value > 0 ? value : null;
+	}
+	const raw = String(value ?? "").trim();
+	if (!/^\d+$/.test(raw)) return null;
+	const parsed = Number.parseInt(raw, 10);
+	return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}

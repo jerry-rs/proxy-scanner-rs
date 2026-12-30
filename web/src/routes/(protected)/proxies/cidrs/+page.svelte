@@ -13,7 +13,7 @@
 	import { cidrsApi, type ProxyCidr } from '#lib/features/proxies/cidrs/index.js';
 	import { useVisibilityPoll } from '#lib/hooks/poll.svelte.js';
 	import { toastApiError } from '#lib/http.js';
-	import { formatDurationSecs, formatTimestamp } from '#lib/utils.js';
+	import { formatDurationSecs, formatTimestamp, parsePositiveInt } from '#lib/utils.js';
 
 	let cidrs = $state<ProxyCidr[]>([]);
 	let loading = $state(false);
@@ -23,7 +23,7 @@
 	let editingCidr = $state<ProxyCidr | null>(null);
 	let form = $state({
 		cidr: '192.168.1.0/24',
-		delay: '600',
+		delay: 600 as number | string | null,
 		enabled: true
 	});
 	let saving = $state(false);
@@ -59,12 +59,12 @@
 		form = item
 			? {
 					cidr: item.cidr,
-					delay: String(item.rescan_delay_secs),
+					delay: item.rescan_delay_secs,
 					enabled: item.enabled
 				}
 			: {
 					cidr: '192.168.1.0/24',
-					delay: '600',
+					delay: 600,
 					enabled: true
 				};
 		formOpen = true;
@@ -73,14 +73,13 @@
 	async function handleSave(event: SubmitEvent) {
 		event.preventDefault();
 		const cidr = form.cidr.trim();
-		const delayRaw = form.delay.trim();
-		const delay = /^\d+$/.test(delayRaw) ? Number.parseInt(delayRaw, 10) : 0;
+		const delay = parsePositiveInt(form.delay);
 
 		if (!cidr) {
 			toast.error('请填写 CIDR 网段');
 			return;
 		}
-		if (delay <= 0) {
+		if (delay === null) {
 			toast.error('冷却时间必须是大于 0 的整数（秒）');
 			return;
 		}

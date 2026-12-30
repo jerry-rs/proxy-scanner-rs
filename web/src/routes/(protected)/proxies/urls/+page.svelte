@@ -14,6 +14,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { urlsApi, type ProxyUrl } from '#lib/features/proxies/urls/index.js';
 	import { toastApiError } from '#lib/http.js';
+	import { parsePositiveInt } from '#lib/utils.js';
 
 	let proxyUrls = $state<ProxyUrl[]>([]);
 	let loading = $state(false);
@@ -26,7 +27,7 @@
 		description: '',
 		url: '',
 		range: '0-2097151',
-		timeout: '10',
+		timeout: 10 as number | string | null,
 		enabled: true
 	});
 	let saving = $state(false);
@@ -57,7 +58,7 @@
 					description: item.description,
 					url: item.url,
 					range: item.range_bytes ?? '',
-					timeout: String(item.timeout_secs),
+					timeout: item.timeout_secs,
 					enabled: item.enabled
 				}
 			: {
@@ -65,7 +66,7 @@
 					description: '',
 					url: '',
 					range: '0-2097151',
-					timeout: '10',
+					timeout: 10,
 					enabled: true
 				};
 		formOpen = true;
@@ -77,8 +78,7 @@
 		const description = form.description.trim();
 		const url = form.url.trim();
 		const rangeBytes = form.range.trim() || null;
-		const timeoutRaw = form.timeout.trim();
-		const timeoutSecs = /^\d+$/.test(timeoutRaw) ? Number.parseInt(timeoutRaw, 10) : 0;
+		const timeoutSecs = parsePositiveInt(form.timeout);
 
 		if (!name) {
 			toast.error('请填写代理网址唯一标识');
@@ -88,7 +88,7 @@
 			toast.error('测速 URL 必须以 http:// 或 https:// 开头');
 			return;
 		}
-		if (timeoutSecs < 1 || timeoutSecs > 300) {
+		if (timeoutSecs === null || timeoutSecs > 300) {
 			toast.error('超时时间必须是 1 到 300 之间的整数（秒）');
 			return;
 		}

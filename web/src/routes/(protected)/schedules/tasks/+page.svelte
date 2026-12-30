@@ -20,7 +20,12 @@
 	} from '#lib/features/schedules/index.js';
 	import { useVisibilityPoll } from '#lib/hooks/poll.svelte.js';
 	import { ApiError, toastApiError } from '#lib/http.js';
-	import { formatDurationSecs, formatTimestamp, SELECT_CLASS } from '#lib/utils.js';
+	import {
+		formatDurationSecs,
+		formatTimestamp,
+		parsePositiveInt,
+		SELECT_CLASS
+	} from '#lib/utils.js';
 
 	const DEFAULT_CRON = '*/5 * * * *';
 	const CRON_PRESETS = [
@@ -42,7 +47,7 @@
 		name: '',
 		description: '',
 		scheduleType: 'fixed_delay' as ScheduleType,
-		interval: '60',
+		interval: 60 as number | string | null,
 		cron: DEFAULT_CRON,
 		enabled: true
 	});
@@ -89,7 +94,7 @@
 				name: task.name,
 				description: task.description,
 				scheduleType: task.schedule_type,
-				interval: String(task.interval_secs),
+				interval: task.interval_secs,
 				cron: task.cron_expr ?? DEFAULT_CRON,
 				enabled: task.enabled
 			};
@@ -100,7 +105,7 @@
 				name: '',
 				description: '',
 				scheduleType: 'fixed_delay',
-				interval: '60',
+				interval: 60,
 				cron: DEFAULT_CRON,
 				enabled: true
 			};
@@ -128,9 +133,8 @@
 		let cronExpr: string | undefined;
 
 		if (form.scheduleType === 'fixed_delay') {
-			const raw = form.interval.trim();
-			const parsed = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : 0;
-			if (parsed <= 0) {
+			const parsed = parsePositiveInt(form.interval);
+			if (parsed === null) {
 				toast.error('完成间隔必须是大于 0 的整数（秒）');
 				return;
 			}
