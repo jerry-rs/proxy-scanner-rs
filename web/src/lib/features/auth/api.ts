@@ -26,8 +26,10 @@ export const authApi = {
 		});
 	},
 
-	me(): Promise<User> {
-		return request<User>('/auth/me');
+	me(options?: { skipAuthRedirect?: boolean }): Promise<User> {
+		return request<User>('/auth/me', {
+			skipAuthRedirect: options?.skipAuthRedirect
+		});
 	},
 
 	changePassword(current_password: string, new_password: string): Promise<void> {

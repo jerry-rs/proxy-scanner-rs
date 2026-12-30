@@ -2,6 +2,8 @@ export type ProxyProtocol = 'http' | 'socks5';
 
 export interface ProxyNode {
 	id: number;
+	url_id: number | null;
+	url_name: string | null;
 	proxy_url: string;
 	ip: string;
 	protocol: ProxyProtocol;
@@ -18,6 +20,7 @@ export interface ProxyNodeListResponse {
 }
 
 export interface ProxyNodeFilter {
+	url_id?: number;
 	available?: 'true' | 'false' | 'all';
 	protocol?: ProxyProtocol;
 	offset?: number;

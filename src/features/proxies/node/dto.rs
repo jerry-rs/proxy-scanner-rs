@@ -8,6 +8,8 @@ use crate::validate::{validate_available, validate_protocol};
 #[derive(Debug, Clone, Serialize)]
 pub struct ProxyNodeResponse {
     pub id: i64,
+    pub url_id: Option<i64>,
+    pub url_name: Option<String>,
     pub proxy_url: String,
     pub ip: String,
     pub protocol: ProxyProtocol,
@@ -18,10 +20,12 @@ pub struct ProxyNodeResponse {
     pub created_at: Timestamp,
 }
 
-impl From<ProxyNode> for ProxyNodeResponse {
-    fn from(model: ProxyNode) -> Self {
+impl ProxyNodeResponse {
+    pub fn from_model(model: ProxyNode, url_name: Option<String>) -> Self {
         Self {
             id: model.id,
+            url_id: model.url_id,
+            url_name,
             proxy_url: model.proxy_url,
             ip: model.ip,
             protocol: model.protocol,
@@ -42,6 +46,8 @@ pub struct ProxyNodeListResponse {
 
 #[derive(Debug, Deserialize, Validate)]
 pub struct ProxyNodeQuery {
+    #[validate(range(min = 1, message = "url_id 参数必须大于 0"))]
+    pub url_id: Option<i64>,
     #[validate(custom(function = "validate_available"))]
     pub available: Option<String>,
     #[validate(custom(function = "validate_protocol"))]
@@ -61,6 +67,7 @@ pub enum AvailableFilter {
 
 #[derive(Debug, Clone)]
 pub struct ParsedProxyNodeQuery {
+    pub url_id: Option<i64>,
     pub available: AvailableFilter,
     pub protocol: Option<ProxyProtocol>,
     pub offset: Option<usize>,
@@ -83,6 +90,7 @@ impl ProxyNodeQuery {
         };
 
         ParsedProxyNodeQuery {
+            url_id: self.url_id,
             available,
             protocol,
             offset: self.offset,

@@ -155,9 +155,16 @@ columns = [{ column = { table = 2, index = 0 }, op = "Eq", scope = "Partition" }
 unique = true
 primary_key = true
 
+[[schema.tables.indices]]
+id = { table = 2, index = 1 }
+name = "index_proxy_cidrs_by_cidr"
+on = 2
+columns = [{ column = { table = 2, index = 1 }, op = "Eq", scope = "Partition" }]
+unique = true
+
 [[schema.tables]]
 id = 3
-name = "proxy_nodes"
+name = "proxy_urls"
 primary_key = { columns = [{ table = 3, index = 0 }], index = { table = 3, index = 0 } }
 
 [[schema.tables.columns]]
@@ -169,38 +176,44 @@ auto_increment = true
 
 [[schema.tables.columns]]
 id = { table = 3, index = 1 }
-name = "proxy_url"
+name = "name"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
 id = { table = 3, index = 2 }
-name = "protocol"
+name = "description"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
 id = { table = 3, index = 3 }
-name = "is_available"
-ty = "Bool"
-storage_ty = "Boolean"
+name = "url"
+ty = "String"
+storage_ty = "Text"
 
 [[schema.tables.columns]]
 id = { table = 3, index = 4 }
-name = "last_checked_at"
+name = "range_bytes"
 ty = "String"
 storage_ty = "Text"
 nullable = true
 
 [[schema.tables.columns]]
 id = { table = 3, index = 5 }
-name = "created_at"
-ty = "String"
-storage_ty = "Text"
+name = "timeout_secs"
+ty = "U32"
+storage_ty = { UnsignedInteger = 4 }
+
+[[schema.tables.columns]]
+id = { table = 3, index = 6 }
+name = "enabled"
+ty = "Bool"
+storage_ty = "Boolean"
 
 [[schema.tables.indices]]
 id = { table = 3, index = 0 }
-name = "index_proxy_nodes_by_id"
+name = "index_proxy_urls_by_id"
 on = 3
 columns = [{ column = { table = 3, index = 0 }, op = "Eq", scope = "Partition" }]
 unique = true
@@ -208,20 +221,14 @@ primary_key = true
 
 [[schema.tables.indices]]
 id = { table = 3, index = 1 }
-name = "index_proxy_nodes_by_proxy_url"
+name = "index_proxy_urls_by_name"
 on = 3
 columns = [{ column = { table = 3, index = 1 }, op = "Eq", scope = "Partition" }]
 unique = true
 
-[[schema.tables.indices]]
-id = { table = 3, index = 2 }
-name = "index_proxy_nodes_by_is_available"
-on = 3
-columns = [{ column = { table = 3, index = 3 }, op = "Eq", scope = "Partition" }]
-
 [[schema.tables]]
 id = 4
-name = "probe_metrics"
+name = "proxy_nodes"
 primary_key = { columns = [{ table = 4, index = 0 }], index = { table = 4, index = 0 } }
 
 [[schema.tables.columns]]
@@ -233,44 +240,64 @@ auto_increment = true
 
 [[schema.tables.columns]]
 id = { table = 4, index = 1 }
-name = "proxy_node_id"
+name = "url_id"
 ty = "I64"
 storage_ty = { Integer = 8 }
+nullable = true
 
 [[schema.tables.columns]]
 id = { table = 4, index = 2 }
-name = "probe_target_id"
-ty = "I64"
-storage_ty = { Integer = 8 }
+name = "ip"
+ty = "String"
+storage_ty = "Text"
 
 [[schema.tables.columns]]
 id = { table = 4, index = 3 }
+name = "proxy_url"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 4, index = 4 }
+name = "protocol"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 4, index = 5 }
 name = "is_available"
 ty = "Bool"
 storage_ty = "Boolean"
 
 [[schema.tables.columns]]
-id = { table = 4, index = 4 }
+id = { table = 4, index = 6 }
 name = "speed_kbps"
 ty = "F64"
 storage_ty = { Float = 8 }
 
 [[schema.tables.columns]]
-id = { table = 4, index = 5 }
+id = { table = 4, index = 7 }
 name = "latency_ms"
 ty = "U32"
 storage_ty = { UnsignedInteger = 4 }
 nullable = true
 
 [[schema.tables.columns]]
-id = { table = 4, index = 6 }
-name = "checked_at"
+id = { table = 4, index = 8 }
+name = "last_checked_at"
+ty = "String"
+storage_ty = "Text"
+nullable = true
+
+[[schema.tables.columns]]
+id = { table = 4, index = 9 }
+name = "created_at"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.indices]]
 id = { table = 4, index = 0 }
-name = "index_probe_metrics_by_id"
+name = "index_proxy_nodes_by_id"
 on = 4
 columns = [{ column = { table = 4, index = 0 }, op = "Eq", scope = "Partition" }]
 unique = true
@@ -278,26 +305,26 @@ primary_key = true
 
 [[schema.tables.indices]]
 id = { table = 4, index = 1 }
-name = "index_probe_metrics_by_proxy_node_id_and_probe_target_id"
+name = "index_proxy_nodes_by_proxy_url_and_url_id"
 on = 4
-columns = [{ column = { table = 4, index = 1 }, op = "Eq", scope = "Partition" }, { column = { table = 4, index = 2 }, op = "Eq", scope = "Local" }]
+columns = [{ column = { table = 4, index = 3 }, op = "Eq", scope = "Partition" }, { column = { table = 4, index = 1 }, op = "Eq", scope = "Local" }]
 unique = true
 
 [[schema.tables.indices]]
 id = { table = 4, index = 2 }
-name = "index_probe_metrics_by_proxy_node_id"
+name = "index_proxy_nodes_by_url_id"
 on = 4
 columns = [{ column = { table = 4, index = 1 }, op = "Eq", scope = "Partition" }]
 
 [[schema.tables.indices]]
 id = { table = 4, index = 3 }
-name = "index_probe_metrics_by_probe_target_id"
+name = "index_proxy_nodes_by_proxy_url"
 on = 4
-columns = [{ column = { table = 4, index = 2 }, op = "Eq", scope = "Partition" }]
+columns = [{ column = { table = 4, index = 3 }, op = "Eq", scope = "Partition" }]
 
 [[schema.tables]]
 id = 5
-name = "probe_targets"
+name = "schedule_runners"
 primary_key = { columns = [{ table = 5, index = 0 }], index = { table = 5, index = 0 } }
 
 [[schema.tables.columns]]
@@ -309,38 +336,43 @@ auto_increment = true
 
 [[schema.tables.columns]]
 id = { table = 5, index = 1 }
-name = "name"
+name = "runner_key"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
 id = { table = 5, index = 2 }
-name = "test_url"
+name = "name"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
 id = { table = 5, index = 3 }
-name = "range_bytes"
+name = "description"
 ty = "String"
 storage_ty = "Text"
-nullable = true
 
 [[schema.tables.columns]]
 id = { table = 5, index = 4 }
-name = "timeout_secs"
-ty = "U32"
-storage_ty = { UnsignedInteger = 4 }
-
-[[schema.tables.columns]]
-id = { table = 5, index = 5 }
 name = "enabled"
 ty = "Bool"
 storage_ty = "Boolean"
 
+[[schema.tables.columns]]
+id = { table = 5, index = 5 }
+name = "created_at"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 5, index = 6 }
+name = "updated_at"
+ty = "String"
+storage_ty = "Text"
+
 [[schema.tables.indices]]
 id = { table = 5, index = 0 }
-name = "index_probe_targets_by_id"
+name = "index_schedule_runners_by_id"
 on = 5
 columns = [{ column = { table = 5, index = 0 }, op = "Eq", scope = "Partition" }]
 unique = true
@@ -348,7 +380,7 @@ primary_key = true
 
 [[schema.tables.indices]]
 id = { table = 5, index = 1 }
-name = "index_probe_targets_by_name"
+name = "index_schedule_runners_by_runner_key"
 on = 5
 columns = [{ column = { table = 5, index = 1 }, op = "Eq", scope = "Partition" }]
 unique = true
@@ -367,101 +399,95 @@ auto_increment = true
 
 [[schema.tables.columns]]
 id = { table = 6, index = 1 }
-name = "task_key"
-ty = "String"
-storage_ty = "Text"
+name = "runner_id"
+ty = "I64"
+storage_ty = { Integer = 8 }
 
 [[schema.tables.columns]]
 id = { table = 6, index = 2 }
-name = "handler_key"
-ty = "String"
-storage_ty = "Text"
-
-[[schema.tables.columns]]
-id = { table = 6, index = 3 }
 name = "name"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
-id = { table = 6, index = 4 }
+id = { table = 6, index = 3 }
 name = "description"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
-id = { table = 6, index = 5 }
+id = { table = 6, index = 4 }
 name = "enabled"
 ty = "Bool"
 storage_ty = "Boolean"
 
 [[schema.tables.columns]]
-id = { table = 6, index = 6 }
+id = { table = 6, index = 5 }
 name = "schedule_type"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
-id = { table = 6, index = 7 }
+id = { table = 6, index = 6 }
 name = "interval_secs"
 ty = "I64"
 storage_ty = { Integer = 8 }
 
 [[schema.tables.columns]]
-id = { table = 6, index = 8 }
+id = { table = 6, index = 7 }
 name = "cron_expr"
 ty = "String"
 storage_ty = "Text"
 nullable = true
 
 [[schema.tables.columns]]
-id = { table = 6, index = 9 }
+id = { table = 6, index = 8 }
 name = "status"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
-id = { table = 6, index = 10 }
+id = { table = 6, index = 9 }
 name = "last_started_at"
 ty = "String"
 storage_ty = "Text"
 nullable = true
 
 [[schema.tables.columns]]
-id = { table = 6, index = 11 }
+id = { table = 6, index = 10 }
 name = "last_finished_at"
 ty = "String"
 storage_ty = "Text"
 nullable = true
 
 [[schema.tables.columns]]
-id = { table = 6, index = 12 }
+id = { table = 6, index = 11 }
 name = "next_run_at"
 ty = "String"
 storage_ty = "Text"
 nullable = true
 
 [[schema.tables.columns]]
-id = { table = 6, index = 13 }
+id = { table = 6, index = 12 }
 name = "run_count"
 ty = "I64"
 storage_ty = { Integer = 8 }
 
 [[schema.tables.columns]]
-id = { table = 6, index = 14 }
+id = { table = 6, index = 13 }
 name = "last_error"
 ty = "String"
 storage_ty = "Text"
 nullable = true
 
 [[schema.tables.columns]]
-id = { table = 6, index = 15 }
+id = { table = 6, index = 14 }
 name = "created_at"
 ty = "String"
 storage_ty = "Text"
 
 [[schema.tables.columns]]
-id = { table = 6, index = 16 }
+id = { table = 6, index = 15 }
 name = "updated_at"
 ty = "String"
 storage_ty = "Text"
@@ -476,7 +502,13 @@ primary_key = true
 
 [[schema.tables.indices]]
 id = { table = 6, index = 1 }
-name = "index_schedule_tasks_by_task_key"
+name = "index_schedule_tasks_by_runner_id"
 on = 6
 columns = [{ column = { table = 6, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 6, index = 2 }
+name = "index_schedule_tasks_by_name"
+on = 6
+columns = [{ column = { table = 6, index = 2 }, op = "Eq", scope = "Partition" }]
 unique = true

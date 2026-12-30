@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Ellipsis, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { Ellipsis, Pause, Pencil, Play, Plus, Trash2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -55,24 +55,34 @@
 
 	let deletingTask = $state<ScheduleTask | null>(null);
 	let deleting = $state(false);
+	let requestSeq = 0;
 
-	const hasRunning = $derived(tasks.some((t) => t.is_running || t.status === 'running'));
 	const usableRunners = $derived(runners.filter((r) => r.enabled && r.available));
 	const selectedRunner = $derived(runners.find((r) => String(r.id) === form.runnerId) ?? null);
 	const taskRows = $derived(tasks.map((task) => ({ task, badge: getTaskStatusBadge(task) })));
 
 	async function loadTasks(silent = false) {
+		const seq = ++requestSeq;
 		if (!silent) loading = true;
 		try {
 			if (silent) {
-				tasks = await schedulesApi.list();
+				const list = await schedulesApi.list();
+				if (seq !== requestSeq) return;
+				tasks = list;
 			} else {
-				[tasks, runners] = await Promise.all([schedulesApi.list(), schedulesApi.listRunners()]);
+				const [taskList, runnerList] = await Promise.all([
+					schedulesApi.list(),
+					schedulesApi.listRunners()
+				]);
+				if (seq !== requestSeq) return;
+				tasks = taskList;
+				runners = runnerList;
 			}
 		} catch (err) {
+			if (seq !== requestSeq) return;
 			if (!silent) toastApiError(err, '加载调度任务失败', '加载调度任务失败');
 		} finally {
-			if (!silent) loading = false;
+			if (seq === requestSeq) loading = false;
 		}
 	}
 
@@ -81,9 +91,9 @@
 	});
 
 	useVisibilityPoll(
-		() => hasRunning,
+		() => true,
 		() => loadTasks(true),
-		3000
+		5000
 	);
 
 	function openDialog(task: ScheduleTask | null = null) {
@@ -163,10 +173,12 @@
 					...payload,
 					runner_id: runnerId !== editingTask.runner_id ? runnerId : undefined
 				});
+				requestSeq++;
 				tasks = tasks.map((t) => (t.id === updated.id ? updated : t));
 				toast.success(`已更新「${updated.name}」调度配置`);
 			} else {
 				const created = await schedulesApi.create({ ...payload, runner_id: runnerId });
+				requestSeq++;
 				tasks = [...tasks, created];
 				toast.success(`已创建调度任务「${created.name}」`);
 			}
@@ -191,6 +203,7 @@
 		await withTaskBusy(task.id, async () => {
 			try {
 				const updated = await schedulesApi.update(task.id, { enabled: !task.enabled });
+				requestSeq++;
 				tasks = tasks.map((t) => (t.id === updated.id ? updated : t));
 				toast.success(updated.enabled ? `已启用「${updated.name}」` : `已暂停「${updated.name}」`);
 			} catch (err) {
@@ -203,6 +216,7 @@
 		await withTaskBusy(task.id, async () => {
 			try {
 				const res = await schedulesApi.triggerRun(task.id);
+				requestSeq++;
 				toast.success(res.message || `已触发「${task.name}」`);
 				tasks = tasks.map((t) =>
 					t.id === task.id ? { ...t, is_running: true, status: 'running' } : t
@@ -223,6 +237,7 @@
 		deleting = true;
 		try {
 			await schedulesApi.remove(target.id);
+			requestSeq++;
 			tasks = tasks.filter((t) => t.id !== target.id);
 			toast.success(`已删除调度任务「${target.name}」`);
 			deletingTask = null;
@@ -246,16 +261,10 @@
 				同一运行函数可绑定多条不同周期任务，支持「完成后间隔 / Cron 表达式」两种调度模式
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<Button variant="outline" size="sm" onclick={() => void loadTasks()} disabled={loading}>
-				<RefreshCw class={loading ? 'size-4 animate-spin' : 'size-4'} />
-				刷新
-			</Button>
-			<Button size="sm" onclick={() => openDialog()} disabled={usableRunners.length === 0}>
-				<Plus class="size-4" />
-				新增任务
-			</Button>
-		</div>
+		<Button size="sm" onclick={() => openDialog()} disabled={usableRunners.length === 0}>
+			<Plus class="size-4" />
+			新增任务
+		</Button>
 	</div>
 
 	<Card.Root>
@@ -461,7 +470,13 @@
 	</Card.Root>
 </div>
 
-<Dialog.Root bind:open={formOpen}>
+<Dialog.Root
+	open={formOpen}
+	onOpenChange={(next) => {
+		if (!next && saving) return;
+		formOpen = next;
+	}}
+>
 	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>{editingTask ? '编辑调度任务' : '新增调度任务'}</Dialog.Title>

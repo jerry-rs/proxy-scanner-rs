@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Ellipsis, Pause, Pencil, Play, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { Ellipsis, Pause, Pencil, Play, Trash2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -126,19 +126,11 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-		<div>
-			<h1 class="text-2xl font-semibold tracking-tight">运行函数</h1>
-			<p class="text-muted-foreground text-sm">
-				统一管理可供调度任务绑定的后端运行函数，禁用后所有关联任务将暂停调度与手动触发
-			</p>
-		</div>
-		<div class="flex items-center gap-2">
-			<Button variant="outline" size="sm" onclick={() => void loadRunners()} disabled={loading}>
-				<RefreshCw class={loading ? 'size-4 animate-spin' : 'size-4'} />
-				刷新
-			</Button>
-		</div>
+	<div>
+		<h1 class="text-2xl font-semibold tracking-tight">运行函数</h1>
+		<p class="text-muted-foreground text-sm">
+			统一管理可供调度任务绑定的后端运行函数，禁用后所有关联任务将暂停调度与手动触发
+		</p>
 	</div>
 
 	<Card.Root>
@@ -289,7 +281,13 @@
 	</Card.Root>
 </div>
 
-<Dialog.Root bind:open={formOpen}>
+<Dialog.Root
+	open={formOpen}
+	onOpenChange={(next) => {
+		if (!next && saving) return;
+		formOpen = next;
+	}}
+>
 	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>编辑运行函数</Dialog.Title>

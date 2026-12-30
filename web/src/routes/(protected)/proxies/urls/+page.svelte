@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Ellipsis, Gauge, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { Ellipsis, Gauge, Pause, Pencil, Play, Plus, Trash2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -163,16 +163,10 @@
 				配置代理测速下载 URL 与可选 HTTP Range 分段范围，在保证测速准确的同时减少流量消耗
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<Button variant="outline" size="sm" onclick={() => void loadProxyUrls()} disabled={loading}>
-				<RefreshCw class={loading ? 'size-4 animate-spin' : 'size-4'} />
-				刷新
-			</Button>
-			<Button size="sm" onclick={() => openDialog()}>
-				<Plus class="size-4" />
-				新增网址
-			</Button>
-		</div>
+		<Button size="sm" onclick={() => openDialog()}>
+			<Plus class="size-4" />
+			新增网址
+		</Button>
 	</div>
 
 	<Card.Root>
@@ -329,7 +323,13 @@
 	</Card.Root>
 </div>
 
-<Dialog.Root bind:open={formOpen}>
+<Dialog.Root
+	open={formOpen}
+	onOpenChange={(next) => {
+		if (!next && saving) return;
+		formOpen = next;
+	}}
+>
 	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{editingUrl ? '编辑代理网址' : '新增代理网址'}</Dialog.Title>

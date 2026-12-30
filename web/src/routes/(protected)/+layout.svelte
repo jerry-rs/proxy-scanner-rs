@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { LoaderCircle, Moon, Sun } from '@lucide/svelte';
 	import { mode, toggleMode } from 'mode-watcher';
@@ -9,6 +8,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { auth, buildLoginRedirectUrl, PasswordDialog } from '#lib/features/auth/index.js';
+	import { redirectToLogin } from '#lib/http.js';
 	import { AppSidebar, resolveBreadcrumb } from '#lib/layout/index.js';
 	import type { LayoutProps } from './$types';
 
@@ -20,17 +20,18 @@
 	// 运行时兜底：登出、跨标签页失效或接口 401 时立即返回登录页
 	$effect(() => {
 		if (!auth.isVerified) {
-			void goto(buildLoginRedirectUrl(page.url), { replaceState: true });
+			void redirectToLogin(buildLoginRedirectUrl(page.url));
 		}
 	});
 
 	async function handleLogout(showToast = true) {
 		passwordDialogOpen = false;
+		const redirect = redirectToLogin('/login');
 		auth.logout();
 		if (showToast) {
 			toast.success('已退出登录');
 		}
-		await goto('/login', { replaceState: true });
+		await redirect;
 	}
 </script>
 

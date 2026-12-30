@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Boxes, Ellipsis, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { Boxes, Ellipsis, Pause, Pencil, Play, Plus, Trash2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -158,16 +158,10 @@
 				集中管理各类代理软件的监听端口，网段扫描时自动去重合并已启用软件的端口
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<Button variant="outline" size="sm" onclick={() => void loadApps()} disabled={loading}>
-				<RefreshCw class={loading ? 'size-4 animate-spin' : 'size-4'} />
-				刷新
-			</Button>
-			<Button size="sm" onclick={() => openDialog()}>
-				<Plus class="size-4" />
-				新增代理软件
-			</Button>
-		</div>
+		<Button size="sm" onclick={() => openDialog()}>
+			<Plus class="size-4" />
+			新增代理软件
+		</Button>
 	</div>
 
 	<Card.Root>
@@ -293,7 +287,13 @@
 	</Card.Root>
 </div>
 
-<Dialog.Root bind:open={formOpen}>
+<Dialog.Root
+	open={formOpen}
+	onOpenChange={(next) => {
+		if (!next && saving) return;
+		formOpen = next;
+	}}
+>
 	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{editingApp ? '编辑代理软件' : '新增代理软件'}</Dialog.Title>

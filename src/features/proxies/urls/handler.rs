@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use crate::db::retry_on_conflict;
 use crate::error::{AppError, AppResult, is_unique_violation};
 use crate::extractor::{AuthUser, ValidatedJson};
+use crate::features::proxies::node::repo as proxy_node_repo;
 use crate::features::proxies::urls::dto::{
     CreateProxyUrlRequest, ProxyUrlListResponse, ProxyUrlResponse, UpdateProxyUrlRequest,
     normalize_range_bytes,
@@ -159,6 +160,8 @@ pub async fn delete(
     if !exists {
         return Err(AppError::NotFound(format!("代理网址 id={id} 不存在")));
     }
+
+    proxy_node_repo::detach_or_delete_by_url(&db, id).await?;
 
     retry_on_conflict(|| {
         let mut db = db.clone();

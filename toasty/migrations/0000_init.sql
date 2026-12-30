@@ -1,53 +1,3 @@
-CREATE TABLE "proxy_nodes" (
-    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    "proxy_url" TEXT NOT NULL,
-    "protocol" TEXT NOT NULL,
-    "is_available" BOOLEAN NOT NULL,
-    "last_checked_at" TEXT,
-    "created_at" TEXT NOT NULL
-);
--- #[toasty::breakpoint]
-CREATE UNIQUE INDEX "index_proxy_nodes_by_proxy_url" ON "proxy_nodes" ("proxy_url");
--- #[toasty::breakpoint]
-CREATE INDEX "index_proxy_nodes_by_is_available" ON "proxy_nodes" ("is_available");
--- #[toasty::breakpoint]
-CREATE TABLE "probe_targets" (
-    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    "name" TEXT NOT NULL,
-    "test_url" TEXT NOT NULL,
-    "range_bytes" TEXT,
-    "timeout_secs" INTEGER NOT NULL,
-    "enabled" BOOLEAN NOT NULL
-);
--- #[toasty::breakpoint]
-CREATE UNIQUE INDEX "index_probe_targets_by_name" ON "probe_targets" ("name");
--- #[toasty::breakpoint]
-CREATE TABLE "proxy_apps" (
-    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    "name" TEXT NOT NULL,
-    "description" TEXT NOT NULL,
-    "ports" TEXT NOT NULL,
-    "enabled" BOOLEAN NOT NULL
-);
--- #[toasty::breakpoint]
-CREATE UNIQUE INDEX "index_proxy_apps_by_name" ON "proxy_apps" ("name");
--- #[toasty::breakpoint]
-CREATE TABLE "probe_metrics" (
-    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    "proxy_node_id" INTEGER NOT NULL,
-    "probe_target_id" INTEGER NOT NULL,
-    "is_available" BOOLEAN NOT NULL,
-    "speed_kbps" REAL NOT NULL,
-    "latency_ms" INTEGER,
-    "checked_at" TEXT NOT NULL
-);
--- #[toasty::breakpoint]
-CREATE UNIQUE INDEX "index_probe_metrics_by_proxy_node_id_and_probe_target_id" ON "probe_metrics" ("proxy_node_id", "probe_target_id");
--- #[toasty::breakpoint]
-CREATE INDEX "index_probe_metrics_by_proxy_node_id" ON "probe_metrics" ("proxy_node_id");
--- #[toasty::breakpoint]
-CREATE INDEX "index_probe_metrics_by_probe_target_id" ON "probe_metrics" ("probe_target_id");
--- #[toasty::breakpoint]
 CREATE TABLE "users" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     "username" TEXT NOT NULL,
@@ -59,6 +9,16 @@ CREATE TABLE "users" (
 -- #[toasty::breakpoint]
 CREATE UNIQUE INDEX "index_users_by_username" ON "users" ("username");
 -- #[toasty::breakpoint]
+CREATE TABLE "proxy_apps" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "name" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "ports" TEXT NOT NULL,
+    "enabled" BOOLEAN NOT NULL
+);
+-- #[toasty::breakpoint]
+CREATE UNIQUE INDEX "index_proxy_apps_by_name" ON "proxy_apps" ("name");
+-- #[toasty::breakpoint]
 CREATE TABLE "proxy_cidrs" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     "cidr" TEXT NOT NULL,
@@ -67,10 +27,54 @@ CREATE TABLE "proxy_cidrs" (
     "last_completed_at" TEXT
 );
 -- #[toasty::breakpoint]
+CREATE UNIQUE INDEX "index_proxy_cidrs_by_cidr" ON "proxy_cidrs" ("cidr");
+-- #[toasty::breakpoint]
+CREATE TABLE "proxy_urls" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "name" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "range_bytes" TEXT,
+    "timeout_secs" INTEGER NOT NULL,
+    "enabled" BOOLEAN NOT NULL
+);
+-- #[toasty::breakpoint]
+CREATE UNIQUE INDEX "index_proxy_urls_by_name" ON "proxy_urls" ("name");
+-- #[toasty::breakpoint]
+CREATE TABLE "proxy_nodes" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "url_id" INTEGER,
+    "ip" TEXT NOT NULL,
+    "proxy_url" TEXT NOT NULL,
+    "protocol" TEXT NOT NULL,
+    "is_available" BOOLEAN NOT NULL,
+    "speed_kbps" REAL NOT NULL,
+    "latency_ms" INTEGER,
+    "last_checked_at" TEXT,
+    "created_at" TEXT NOT NULL
+);
+-- #[toasty::breakpoint]
+CREATE UNIQUE INDEX "index_proxy_nodes_by_proxy_url_and_url_id" ON "proxy_nodes" ("proxy_url", "url_id");
+-- #[toasty::breakpoint]
+CREATE INDEX "index_proxy_nodes_by_url_id" ON "proxy_nodes" ("url_id");
+-- #[toasty::breakpoint]
+CREATE INDEX "index_proxy_nodes_by_proxy_url" ON "proxy_nodes" ("proxy_url");
+-- #[toasty::breakpoint]
+CREATE TABLE "schedule_runners" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "runner_key" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "enabled" BOOLEAN NOT NULL,
+    "created_at" TEXT NOT NULL,
+    "updated_at" TEXT NOT NULL
+);
+-- #[toasty::breakpoint]
+CREATE UNIQUE INDEX "index_schedule_runners_by_runner_key" ON "schedule_runners" ("runner_key");
+-- #[toasty::breakpoint]
 CREATE TABLE "schedule_tasks" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    "task_key" TEXT NOT NULL,
-    "handler_key" TEXT NOT NULL,
+    "runner_id" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "enabled" BOOLEAN NOT NULL,
@@ -87,4 +91,6 @@ CREATE TABLE "schedule_tasks" (
     "updated_at" TEXT NOT NULL
 );
 -- #[toasty::breakpoint]
-CREATE UNIQUE INDEX "index_schedule_tasks_by_task_key" ON "schedule_tasks" ("task_key");
+CREATE INDEX "index_schedule_tasks_by_runner_id" ON "schedule_tasks" ("runner_id");
+-- #[toasty::breakpoint]
+CREATE UNIQUE INDEX "index_schedule_tasks_by_name" ON "schedule_tasks" ("name");

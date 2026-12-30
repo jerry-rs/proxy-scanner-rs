@@ -5,6 +5,21 @@ import { auth } from '#lib/features/auth/state.svelte.js';
 
 let authRedirectInFlight: Promise<void> | null = null;
 
+/** 统一去重的登录页跳转，防止并发 401 或主动登出与布局守卫产生重复 `goto` 竞态。 */
+export function redirectToLogin(target?: string): Promise<void> {
+	if (!authRedirectInFlight) {
+		const resolved =
+			target ??
+			(typeof window !== 'undefined'
+				? buildLoginRedirectUrl(new URL(window.location.href))
+				: '/login');
+		authRedirectInFlight = goto(resolved, { replaceState: true }).finally(() => {
+			authRedirectInFlight = null;
+		});
+	}
+	return authRedirectInFlight;
+}
+
 export class ApiError extends Error {
 	readonly status: number;
 	readonly code: string;
@@ -48,17 +63,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 	});
 
 	if (response.status === 401 && !skipAuthRedirect) {
-		if (!authRedirectInFlight) {
-			auth.logout();
-			const target =
-				typeof window !== 'undefined'
-					? buildLoginRedirectUrl(new URL(window.location.href))
-					: '/login';
-			authRedirectInFlight = goto(target, { replaceState: true }).finally(() => {
-				authRedirectInFlight = null;
-			});
-		}
-		await authRedirectInFlight;
+		const redirect = redirectToLogin();
+		auth.logout();
+		await redirect;
 		throw new ApiError(401, 'UNAUTHORIZED', '登录状态已过期，请重新登录');
 	}
 

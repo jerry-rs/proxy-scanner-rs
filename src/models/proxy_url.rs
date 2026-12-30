@@ -1,3 +1,5 @@
+use crate::models::ProxyNode;
+
 /// 代理网址配置表（`proxy_urls`）。
 #[derive(Debug, toasty::Model)]
 #[table = "proxy_urls"]
@@ -22,4 +24,7 @@ pub struct ProxyUrl {
 
     #[default(true)]
     pub enabled: bool,
+
+    #[has_many(pair = target_url)]
+    pub proxy_nodes: toasty::Deferred<Vec<ProxyNode>>,
 }

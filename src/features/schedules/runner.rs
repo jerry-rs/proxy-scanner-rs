@@ -2,7 +2,7 @@ pub mod dto;
 pub mod handler;
 pub mod repo;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
@@ -24,7 +24,7 @@ use tokio::net::TcpStream;
 use tokio_util::sync::CancellationToken;
 
 use crate::db::retry_on_conflict;
-use crate::features::proxies::node::repo as proxy_node_repo;
+use crate::features::proxies::node::repo::{self as proxy_node_repo, ProxyNodeTestResult};
 use crate::models::{ProxyApp, ProxyCidr, ProxyNode, ProxyProtocol, ProxyUrl};
 use crate::state::{AppState, InFlightGuard};
 
@@ -536,13 +536,23 @@ where
 // ---------------------------------------------------------------------------
 
 /// 单次测速结果。
-struct ProbeOutcome {
+struct TestOutcome {
     is_available: bool,
     speed_kbps: f64,
     latency_ms: Option<u32>,
 }
 
-/// 执行单轮流式测速与节点状态聚合（供定时任务 `proxy_node_test` 周期或手动调度调用）。
+/// 待测速的唯一代理端点（将同一 `proxy_url` 下的多条按网址拆分行聚合为一次连接测速）。
+#[derive(Debug, Clone)]
+struct SpeedTestEndpoint {
+    ip: String,
+    proxy_url: String,
+    protocol: ProxyProtocol,
+    oldest_checked_at: Option<Timestamp>,
+    min_id: i64,
+}
+
+/// 执行单轮流式测速并按每个启用的 `ProxyUrl` 独立持久化结果（供定时任务 `proxy_node_test` 周期或手动调度调用）。
 async fn run_speed_test_cycle(state: &AppState) -> toasty::Result<()> {
     let mut db = state.db.clone();
 
@@ -557,17 +567,40 @@ async fn run_speed_test_cycle(state: &AppState) -> toasty::Result<()> {
         return Ok(());
     }
 
-    let mut nodes = ProxyNode::all().exec(&mut db).await?;
+    let nodes = ProxyNode::all().exec(&mut db).await?;
     if nodes.is_empty() {
         return Ok(());
     }
 
-    // 优先测速最久未测的节点（`last_checked_at == None` 排最前，其次按时间升序）
-    nodes.sort_by(|a, b| match (a.last_checked_at, b.last_checked_at) {
-        (None, None) => a.id.cmp(&b.id),
+    // 按 proxy_url 去重聚合，避免同一代理因多条网址记录被重复测速
+    let mut grouped: HashMap<String, SpeedTestEndpoint> = HashMap::new();
+    for node in nodes {
+        grouped
+            .entry(node.proxy_url.clone())
+            .and_modify(|entry| {
+                entry.min_id = entry.min_id.min(node.id);
+                entry.oldest_checked_at = match (entry.oldest_checked_at, node.last_checked_at) {
+                    (None, _) | (_, None) => None,
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                };
+            })
+            .or_insert_with(|| SpeedTestEndpoint {
+                ip: node.ip,
+                proxy_url: node.proxy_url,
+                protocol: node.protocol,
+                oldest_checked_at: node.last_checked_at,
+                min_id: node.id,
+            });
+    }
+
+    let mut endpoints: Vec<SpeedTestEndpoint> = grouped.into_values().collect();
+
+    // 优先测速最久未测的代理端点（`oldest_checked_at == None` 排最前，其次按时间升序）
+    endpoints.sort_by(|a, b| match (a.oldest_checked_at, b.oldest_checked_at) {
+        (None, None) => a.min_id.cmp(&b.min_id),
         (None, Some(_)) => std::cmp::Ordering::Less,
         (Some(_), None) => std::cmp::Ordering::Greater,
-        (Some(ta), Some(tb)) => ta.cmp(&tb).then_with(|| a.id.cmp(&b.id)),
+        (Some(ta), Some(tb)) => ta.cmp(&tb).then_with(|| a.min_id.cmp(&b.min_id)),
     });
 
     let max_concurrency = state.config.schedule.speed_test_max_concurrency;
@@ -578,15 +611,15 @@ async fn run_speed_test_cycle(state: &AppState) -> toasty::Result<()> {
     let db = &state.db;
 
     tracing::info!(
-        node_count = nodes.len(),
+        endpoint_count = endpoints.len(),
         target_count = targets.len(),
         max_concurrency,
         "starting speed test cycle"
     );
 
-    futures::stream::iter(nodes)
+    futures::stream::iter(endpoints)
         .take_while(|_| std::future::ready(!shutdown.is_cancelled()))
-        .for_each_concurrent(max_concurrency, |node| async move {
+        .for_each_concurrent(max_concurrency, |endpoint| async move {
             // 通过全局信号量严格控制跨任务并发测速连接数
             let _permit = tokio::select! {
                 biased;
@@ -597,7 +630,7 @@ async fn run_speed_test_cycle(state: &AppState) -> toasty::Result<()> {
                 },
             };
 
-            evaluate_node_against_targets(db, &node, targets, shutdown).await;
+            evaluate_endpoint_against_targets(db, &endpoint, targets, shutdown).await;
         })
         .await;
 
@@ -609,40 +642,47 @@ async fn run_speed_test_cycle(state: &AppState) -> toasty::Result<()> {
     Ok(())
 }
 
-/// 逐个代理网址评估单个代理节点（单节点复用同一个 `reqwest::Client` 避免重复初始化 TLS/证书库），
-/// 并在所有启用网址测完后将聚合结果（可用性、最佳速度、最低延迟）写回 `ProxyNode`。
-async fn evaluate_node_against_targets(
+/// 逐个代理网址评估单个代理端点（复用同一个 `reqwest::Client` 避免重复初始化 TLS/证书库），
+/// 并在所有启用网址测完后按 `(proxy_url, url_id)` 分别写回 `proxy_nodes`。
+async fn evaluate_endpoint_against_targets(
     db: &toasty::Db,
-    node: &ProxyNode,
+    endpoint: &SpeedTestEndpoint,
     targets: &[ProxyUrl],
     shutdown: &CancellationToken,
 ) {
-    let mut any_available = false;
-    let mut best_speed_kbps: f64 = 0.0;
-    let mut best_latency_ms: Option<u32> = None;
+    let mut results = Vec::with_capacity(targets.len());
 
-    if let Some(client) = build_node_client(&node.proxy_url) {
+    if let Some(client) = build_node_client(&endpoint.proxy_url) {
         for target in targets {
             if shutdown.is_cancelled() {
                 return;
             }
 
-            let Some(outcome) = test_single_target(&client, &node.proxy_url, target, shutdown).await
+            let Some(outcome) =
+                test_single_target(&client, &endpoint.proxy_url, target, shutdown).await
             else {
                 // 停机取消时中断当前节点评估，不写入半截失败状态
                 return;
             };
 
-            if outcome.is_available {
-                any_available = true;
-                if outcome.speed_kbps > best_speed_kbps {
-                    best_speed_kbps = outcome.speed_kbps;
-                }
-                if let Some(latency) = outcome.latency_ms {
-                    best_latency_ms =
-                        Some(best_latency_ms.map_or(latency, |cur| cur.min(latency)));
-                }
-            }
+            results.push(ProxyNodeTestResult {
+                url_id: target.id,
+                is_available: outcome.is_available,
+                speed_kbps: outcome.speed_kbps,
+                latency_ms: outcome.latency_ms,
+                checked_at: Timestamp::now(),
+            });
+        }
+    } else {
+        let now = Timestamp::now();
+        for target in targets {
+            results.push(ProxyNodeTestResult {
+                url_id: target.id,
+                is_available: false,
+                speed_kbps: 0.0,
+                latency_ms: None,
+                checked_at: now,
+            });
         }
     }
 
@@ -650,22 +690,19 @@ async fn evaluate_node_against_targets(
         return;
     }
 
-    let checked_at = Timestamp::now();
-    if let Err(err) = proxy_node_repo::update_probe_result(
+    if let Err(err) = proxy_node_repo::save_test_results(
         db,
-        node.id,
-        any_available,
-        best_speed_kbps,
-        best_latency_ms,
-        checked_at,
+        &endpoint.ip,
+        &endpoint.proxy_url,
+        endpoint.protocol,
+        &results,
     )
     .await
     {
         tracing::warn!(
-            node_id = node.id,
-            proxy_url = %node.proxy_url,
+            proxy_url = %endpoint.proxy_url,
             error = %err,
-            "failed to update proxy node probe result"
+            "failed to save proxy node test results"
         );
     }
 }
@@ -715,7 +752,7 @@ async fn test_single_target(
     proxy_url: &str,
     target: &ProxyUrl,
     shutdown: &CancellationToken,
-) -> Option<ProbeOutcome> {
+) -> Option<TestOutcome> {
     let req = build_target_request(client, target);
 
     let started = Instant::now();
@@ -765,7 +802,7 @@ async fn measure_response_stream<S, B, E>(
     started: Instant,
     header_ttfb_ms: u32,
     shutdown: &CancellationToken,
-) -> Option<ProbeOutcome>
+) -> Option<TestOutcome>
 where
     S: Stream<Item = Result<B, E>>,
     B: AsRef<[u8]>,
@@ -809,15 +846,15 @@ where
     let speed_kbps = (raw_kbps * 100.0).round() / 100.0;
     let latency_ms = Some(first_byte_ms.unwrap_or(header_ttfb_ms));
 
-    Some(ProbeOutcome {
+    Some(TestOutcome {
         is_available: true,
         speed_kbps,
         latency_ms,
     })
 }
 
-fn failed_outcome() -> ProbeOutcome {
-    ProbeOutcome {
+fn failed_outcome() -> TestOutcome {
+    TestOutcome {
         is_available: false,
         speed_kbps: 0.0,
         latency_ms: None,

@@ -41,6 +41,14 @@
 			errorMessage = '新密码长度不能少于 6 位且不能全为空白字符';
 			return;
 		}
+		if (newPassword.length > 256) {
+			errorMessage = '新密码长度不能超过 256 个字符';
+			return;
+		}
+		if (newPassword === currentPassword) {
+			errorMessage = '新密码不能与当前密码相同';
+			return;
+		}
 		if (newPassword !== confirmPassword) {
 			errorMessage = '两次输入的新密码不一致';
 			return;
@@ -53,6 +61,7 @@
 			toast.success('密码已更新，请使用新密码重新登录');
 			await onSuccess?.();
 		} catch (err) {
+			if (err instanceof ApiError && err.status === 401) return;
 			const message = err instanceof ApiError ? err.message : '修改密码失败';
 			errorMessage = message;
 			toast.error(message);
@@ -62,7 +71,13 @@
 	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root
+	{open}
+	onOpenChange={(next) => {
+		if (!next && submitting) return;
+		open = next;
+	}}
+>
 	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>修改登录密码</Dialog.Title>

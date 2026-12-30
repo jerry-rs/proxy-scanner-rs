@@ -4,7 +4,6 @@
 	import { overviewApi, RadarScene, type OverviewResponse } from '#lib/features/index/index.js';
 	import { useVisibilityPoll } from '#lib/hooks/poll.svelte.js';
 	import { toastApiError } from '#lib/http.js';
-	import { formatSpeed } from '#lib/utils.js';
 
 	let overview = $state<OverviewResponse | null>(null);
 
@@ -55,11 +54,7 @@
 							/ {overview?.total_nodes ?? 0}
 						</span>
 					</div>
-					<p class="text-muted-foreground text-xs">
-						峰值速度 {(overview?.fastest_speed_kbps ?? 0) > 0
-							? formatSpeed(overview!.fastest_speed_kbps)
-							: '—'}
-					</p>
+					<p class="text-muted-foreground text-xs">局域网内已发现可用代理节点</p>
 				</Card.Content>
 			</Card.Root>
 		</a>

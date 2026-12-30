@@ -4,6 +4,7 @@ import type { ProxyNodeFilter, ProxyNodeListResponse } from './types.js';
 export const nodeApi = {
 	list(filter: ProxyNodeFilter = {}): Promise<ProxyNodeListResponse> {
 		const params = new URLSearchParams();
+		if (filter.url_id && filter.url_id > 0) params.set('url_id', String(filter.url_id));
 		if (filter.available) params.set('available', filter.available);
 		if (filter.protocol) params.set('protocol', filter.protocol);
 		if (filter.offset !== undefined && filter.offset > 0) {

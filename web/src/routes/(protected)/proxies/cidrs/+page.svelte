@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Ellipsis, Network, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { Ellipsis, Network, Pause, Pencil, Play, Plus, Trash2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -30,17 +30,20 @@
 
 	let deletingCidr = $state<ProxyCidr | null>(null);
 	let deleting = $state(false);
-
-	const hasScanningCidrs = $derived(cidrs.some((c) => c.is_scanning));
+	let requestSeq = 0;
 
 	async function loadData(silent = false) {
+		const seq = ++requestSeq;
 		if (!silent) loading = true;
 		try {
-			cidrs = (await cidrsApi.list()).items;
+			const res = await cidrsApi.list();
+			if (seq !== requestSeq) return;
+			cidrs = res.items;
 		} catch (err) {
+			if (seq !== requestSeq) return;
 			if (!silent) toastApiError(err, '加载代理网段失败', '加载代理网段失败');
 		} finally {
-			if (!silent) loading = false;
+			if (seq === requestSeq) loading = false;
 		}
 	}
 
@@ -49,9 +52,9 @@
 	});
 
 	useVisibilityPoll(
-		() => hasScanningCidrs,
+		() => true,
 		() => loadData(true),
-		4000
+		5000
 	);
 
 	function openDialog(item: ProxyCidr | null = null) {
@@ -89,10 +92,12 @@
 		try {
 			if (editingCidr) {
 				const updated = await cidrsApi.update(editingCidr.id, payload);
+				requestSeq++;
 				cidrs = cidrs.map((c) => (c.id === updated.id ? updated : c));
 				toast.success('代理网段已更新');
 			} else {
 				const created = await cidrsApi.create(payload);
+				requestSeq++;
 				cidrs = [...cidrs, created];
 				toast.success('代理网段已创建');
 			}
@@ -108,6 +113,7 @@
 		busyIds.add(item.id);
 		try {
 			const updated = await cidrsApi.update(item.id, { enabled: !item.enabled });
+			requestSeq++;
 			cidrs = cidrs.map((c) => (c.id === updated.id ? updated : c));
 			toast.success(updated.enabled ? `已启用 ${item.cidr}` : `已停用 ${item.cidr}`);
 		} catch (err) {
@@ -124,6 +130,7 @@
 		deleting = true;
 		try {
 			await cidrsApi.remove(target.id);
+			requestSeq++;
 			cidrs = cidrs.filter((c) => c.id !== target.id);
 			toast.success(`已删除网段 ${target.cidr}`);
 			deletingCidr = null;
@@ -147,16 +154,10 @@
 				配置局域网 CIDR 网段与扫描冷却周期，探测端口自动汇总自已启用的代理软件
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<Button variant="outline" size="sm" onclick={() => void loadData()} disabled={loading}>
-				<RefreshCw class={loading ? 'size-4 animate-spin' : 'size-4'} />
-				刷新
-			</Button>
-			<Button size="sm" onclick={() => openDialog()}>
-				<Plus class="size-4" />
-				新增网段
-			</Button>
-		</div>
+		<Button size="sm" onclick={() => openDialog()}>
+			<Plus class="size-4" />
+			新增网段
+		</Button>
 	</div>
 
 	<Card.Root>
@@ -280,7 +281,13 @@
 	</Card.Root>
 </div>
 
-<Dialog.Root bind:open={formOpen}>
+<Dialog.Root
+	open={formOpen}
+	onOpenChange={(next) => {
+		if (!next && saving) return;
+		formOpen = next;
+	}}
+>
 	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{editingCidr ? '编辑代理网段' : '新增代理网段'}</Dialog.Title>

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import animeBanner from '#lib/assets/anime-radar.webp';
 	import type { OverviewResponse } from '../types.js';
-	import { formatSpeed } from '#lib/utils.js';
 
 	interface Props {
 		overview: OverviewResponse | null;
@@ -14,9 +13,7 @@
 	const statusText = $derived.by(() => {
 		if (!overview) return '正在连接巡检信号...';
 		if (overview.available_nodes > 0) {
-			const speed =
-				overview.fastest_speed_kbps > 0 ? ` · 峰值 ${formatSpeed(overview.fastest_speed_kbps)}` : '';
-			return `已捕获 ${overview.available_nodes} 个可用节点${speed}`;
+			return `已捕获 ${overview.available_nodes} 个可用节点`;
 		}
 		if (overview.enabled_cidrs > 0) {
 			return `正在巡检 ${overview.enabled_cidrs} 个代理网段...`;

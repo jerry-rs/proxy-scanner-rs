@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::State;
@@ -22,7 +23,6 @@ pub struct HealthResponse {
 pub struct OverviewResponse {
     pub total_nodes: usize,
     pub available_nodes: usize,
-    pub fastest_speed_kbps: f64,
     pub total_cidrs: usize,
     pub enabled_cidrs: usize,
     pub total_urls: usize,
@@ -54,13 +54,15 @@ pub async fn overview(
     State(mut db): State<toasty::Db>,
 ) -> AppResult<Json<OverviewResponse>> {
     let nodes = ProxyNode::all().exec(&mut db).await?;
-    let total_nodes = nodes.len();
-    let available_nodes = nodes.iter().filter(|n| n.is_available).count();
-    let fastest_speed_kbps = nodes
-        .iter()
-        .filter(|n| n.is_available)
-        .map(|n| n.speed_kbps)
-        .fold(0.0_f64, f64::max);
+    let mut node_availability: HashMap<String, bool> = HashMap::new();
+    for node in nodes {
+        node_availability
+            .entry(node.proxy_url)
+            .and_modify(|avail| *avail |= node.is_available)
+            .or_insert(node.is_available);
+    }
+    let total_nodes = node_availability.len();
+    let available_nodes = node_availability.values().filter(|&&avail| avail).count();
 
     let cidrs = ProxyCidr::all().exec(&mut db).await?;
     let total_cidrs = cidrs.len();
@@ -77,7 +79,6 @@ pub async fn overview(
     Ok(Json(OverviewResponse {
         total_nodes,
         available_nodes,
-        fastest_speed_kbps,
         total_cidrs,
         enabled_cidrs,
         total_urls,

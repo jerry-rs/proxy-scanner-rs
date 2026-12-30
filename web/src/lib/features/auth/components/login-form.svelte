@@ -39,7 +39,7 @@
 	let allowRegistration = $state(false);
 
 	$effect(() => {
-		if (auth.isVerified) {
+		if (auth.isVerified && !submitting) {
 			void goto(nextUrl, { replaceState: true });
 		}
 	});
@@ -80,7 +80,7 @@
 		try {
 			const res = await authApi.login(trimmedUsername, password);
 			auth.setToken(res.access_token);
-			const me = await authApi.me();
+			const me = await authApi.me({ skipAuthRedirect: true });
 			auth.setUser(me, res.access_token);
 
 			toast.success('登录成功');

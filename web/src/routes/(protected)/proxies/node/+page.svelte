@@ -1,27 +1,33 @@
 <script lang="ts">
-	import { Check, Copy, Ellipsis, RefreshCw, Server, Trash2, Zap } from '@lucide/svelte';
+	import { Check, Copy, Ellipsis, Server, Trash2, Zap } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { nodeApi, type ProxyNode, type ProxyProtocol } from '#lib/features/proxies/node/index.js';
+	import { urlsApi, type ProxyUrl } from '#lib/features/proxies/urls/index.js';
+	import { useVisibilityPoll } from '#lib/hooks/poll.svelte.js';
 	import { toastApiError } from '#lib/http.js';
-	import { formatSpeed, formatTimestamp, latencyTone, SELECT_CLASS } from '#lib/utils.js';
+	import { copyText, formatSpeed, formatTimestamp, latencyTone, SELECT_CLASS } from '#lib/utils.js';
 
 	let nodes = $state<ProxyNode[]>([]);
+	let proxyUrls = $state<ProxyUrl[]>([]);
 	let total = $state(0);
 	let loading = $state(false);
 	let copiedUrl = $state<string | null>(null);
 	let deletingNode = $state<ProxyNode | null>(null);
 	let deleting = $state(false);
 
+	let urlIdFilter = $state('');
 	let availableFilter = $state<'true' | 'false' | 'all'>('true');
 	let protocolFilter = $state<'' | ProxyProtocol>('');
 	let limitFilter = $state('10');
 
 	let requestSeq = 0;
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const availableCount = $derived(nodes.filter((item) => item.is_available).length);
 
@@ -47,12 +53,22 @@
 		return lowest;
 	});
 
-	async function loadNodes() {
-		const seq = ++requestSeq;
-		loading = true;
+	async function loadProxyUrls() {
 		try {
+			proxyUrls = (await urlsApi.list()).items;
+		} catch (err) {
+			toastApiError(err, '加载代理网址失败', '加载代理网址失败');
+		}
+	}
+
+	async function loadNodes(silent = false) {
+		const seq = ++requestSeq;
+		if (!silent) loading = true;
+		try {
+			const parsedUrlId = urlIdFilter ? Number.parseInt(urlIdFilter, 10) : undefined;
 			const parsedLimit = limitFilter ? Number.parseInt(limitFilter, 10) : undefined;
 			const res = await nodeApi.list({
+				url_id: parsedUrlId && parsedUrlId > 0 ? parsedUrlId : undefined,
 				available: availableFilter,
 				protocol: protocolFilter || undefined,
 				limit: parsedLimit && parsedLimit > 0 ? parsedLimit : undefined
@@ -62,7 +78,7 @@
 			total = res.total;
 		} catch (err) {
 			if (seq !== requestSeq) return;
-			toastApiError(err, '加载代理节点失败', '加载代理节点失败');
+			if (!silent) toastApiError(err, '加载代理节点失败', '加载代理节点失败');
 		} finally {
 			if (seq === requestSeq) {
 				loading = false;
@@ -71,24 +87,40 @@
 	}
 
 	$effect(() => {
+		void loadProxyUrls();
+	});
+
+	$effect(() => {
+		const _u = urlIdFilter;
 		const _a = availableFilter;
 		const _p = protocolFilter;
 		const _l = limitFilter;
-		void [_a, _p, _l];
+		void [_u, _a, _p, _l];
 		void loadNodes();
 	});
 
+	useVisibilityPoll(
+		() => true,
+		() => loadNodes(true),
+		5000
+	);
+
+	$effect(() => {
+		return () => clearTimeout(copyTimer);
+	});
+
 	async function copyProxyUrl(url: string) {
-		try {
-			await navigator.clipboard.writeText(url);
-			copiedUrl = url;
-			toast.success(`已复制 ${url}`);
-			setTimeout(() => {
-				if (copiedUrl === url) copiedUrl = null;
-			}, 1800);
-		} catch {
+		const ok = await copyText(url);
+		if (!ok) {
 			toast.error('复制失败，请检查浏览器剪贴板权限');
+			return;
 		}
+		copiedUrl = url;
+		toast.success(`已复制 ${url}`);
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => {
+			if (copiedUrl === url) copiedUrl = null;
+		}, 1800);
 	}
 
 	async function handleConfirmDelete() {
@@ -97,6 +129,8 @@
 		deleting = true;
 		try {
 			await nodeApi.remove(target.id);
+			// 递增版本号，丢弃删除前发出的在途静默轮询响应，避免已删行短暂回闪
+			requestSeq++;
 			nodes = nodes.filter((n) => n.id !== target.id);
 			total = Math.max(0, total - 1);
 			toast.success(`已删除代理节点 ${target.proxy_url}`);
@@ -114,17 +148,11 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-		<div>
-			<h1 class="text-2xl font-semibold tracking-tight">代理节点</h1>
-			<p class="text-muted-foreground text-sm">
-				按可用状态与协议筛选局域网内已发现的代理节点
-			</p>
-		</div>
-		<Button variant="outline" size="sm" onclick={() => void loadNodes()} disabled={loading}>
-			<RefreshCw class={loading ? 'size-4 animate-spin' : 'size-4'} />
-			刷新列表
-		</Button>
+	<div>
+		<h1 class="text-2xl font-semibold tracking-tight">代理节点</h1>
+		<p class="text-muted-foreground text-sm">
+			按代理网址、可用状态与协议筛选局域网内已发现的代理节点
+		</p>
 	</div>
 
 	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -169,7 +197,19 @@
 			<Card.Description>按测速结果优先展示可用节点，可通过操作菜单一键复制代理地址</Card.Description>
 		</Card.Header>
 		<Card.Content class="space-y-4">
-			<div class="grid gap-3 sm:grid-cols-3">
+			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+				<label class="text-muted-foreground space-y-1.5 text-xs font-medium">
+					<span>代理网址</span>
+					<select bind:value={urlIdFilter} class={SELECT_CLASS}>
+						<option value="">全部网址</option>
+						{#each proxyUrls as item (item.id)}
+							<option value={String(item.id)}>
+								{item.name}{item.enabled ? '' : '（已停用）'}
+							</option>
+						{/each}
+					</select>
+				</label>
+
 				<label class="text-muted-foreground space-y-1.5 text-xs font-medium">
 					<span>可用状态</span>
 					<select bind:value={availableFilter} class={SELECT_CLASS}>
@@ -206,6 +246,7 @@
 							<Table.Head class="w-16 px-4 py-3 text-center">序号</Table.Head>
 							<Table.Head class="px-4 py-3">代理 IP</Table.Head>
 							<Table.Head class="px-4 py-3">代理地址</Table.Head>
+							<Table.Head class="px-4 py-3">代理网址</Table.Head>
 							<Table.Head class="px-4 py-3 text-center">协议</Table.Head>
 							<Table.Head class="w-24 px-4 py-3 text-center">状态</Table.Head>
 							<Table.Head class="px-4 py-3">下载速度</Table.Head>
@@ -217,13 +258,13 @@
 					<Table.Body>
 						{#if loading && nodes.length === 0}
 							<Table.Row>
-								<Table.Cell colspan={9} class="text-muted-foreground px-4 py-12 text-center">
+								<Table.Cell colspan={10} class="text-muted-foreground px-4 py-12 text-center">
 									正在加载代理节点数据...
 								</Table.Cell>
 							</Table.Row>
 						{:else if nodes.length === 0}
 							<Table.Row>
-								<Table.Cell colspan={9} class="text-muted-foreground px-4 py-12 text-center">
+								<Table.Cell colspan={10} class="text-muted-foreground px-4 py-12 text-center">
 									暂无符合条件的代理节点，请先前往
 									<a href="/proxies/cidrs" class="text-foreground underline underline-offset-4">代理网段</a>
 									配置并执行扫描任务
@@ -237,6 +278,15 @@
 									</Table.Cell>
 									<Table.Cell class="px-4 py-3 font-mono text-xs">{node.ip}</Table.Cell>
 									<Table.Cell class="px-4 py-3 font-mono text-xs font-medium">{node.proxy_url}</Table.Cell>
+									<Table.Cell class="px-4 py-3 whitespace-nowrap">
+										{#if node.url_name}
+											<Badge variant="outline" class="font-mono text-xs">
+												{node.url_name}
+											</Badge>
+										{:else}
+											<span class="text-muted-foreground text-xs">—</span>
+										{/if}
+									</Table.Cell>
 									<Table.Cell class="px-4 py-3 text-center">
 										<span
 											class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium uppercase"
